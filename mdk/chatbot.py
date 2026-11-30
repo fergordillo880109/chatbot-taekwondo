@@ -96,6 +96,12 @@ def _de(frase):
     return 'del ' + frase[3:] if frase.startswith('el ') else 'de ' + frase
 
 
+# «¿Lo necesita ya?», «¿es obligatorio desde el primer día?», «ahorita que es nuevo…»
+PREGUNTA_PLAZO = re.compile(r'\b(necesit\w*|obligatori\w*|requier\w*|ocup\w*|plazo|tiempo|cuando|urge|urgente|'
+                            r'nuevo|nueva|nuevos|nuevas|ingreso|empez\w*|empiez\w*|comenz\w*|comienz\w*|inicio|'
+                            r'primer\w*|ahorita|todavia|aun)\b|tengo que|debo (?:comprar|tener|llevar)|hace falta')
+
+
 def respuesta_equipo(pregunta, articulo=None, foto=False):
     t = normalizar(pregunta)
     articulo = articulo or articulo_mencionado(t)
@@ -114,10 +120,17 @@ def respuesta_equipo(pregunta, articulo=None, foto=False):
     consulta_precio = bool(re.search(r'\b(cuanto|costo|costos|precio|precios|vale|cuestan|paquete)\b', t))
     consulta_uso = bool(re.search(r'\b(sirve|servira|funcional|funciona|usar|llevar|aceptan|permiten|mio|este|esta)\b', t))
     if articulo == 'uniforme':
-        base = 'El uniforme oficial cuesta $1,000 MXN e incluye casaca, pantalón y cinta blanca. '
+        base = f"El uniforme oficial cuesta ${ESCUELA['costos']['uniforme']:,} MXN e incluye casaca, pantalón y cinta blanca. "
+        plazo = (f"Los alumnos de nuevo ingreso tienen {ESCUELA['plazo_uniforme_nuevo']} para adquirirlo; "
+                 'mientras tanto pueden asistir con pants y playera.')
         if foto and consulta_uso:
-            return intro + 'Para las clases se utiliza el uniforme oficial adquirido en la escuela; uno de otro color o con otros logotipos no se permite. Mientras lo compras, puedes asistir con pants y playera.'
-        return intro + base + compra + ' Mientras lo compras, puedes asistir con pants y playera.'
+            return intro + ('Para las clases se utiliza el uniforme oficial adquirido en la escuela; uno de otro '
+                            'color o con otros logotipos no se permite. ' + plazo)
+        if PREGUNTA_PLAZO.search(t) and not consulta_precio:
+            return intro + (f"Si es alumno de nuevo ingreso, no necesita el uniforme desde el primer día: tiene "
+                            f"{ESCUELA['plazo_uniforme_nuevo']} para adquirirlo y, mientras tanto, puede asistir "
+                            'con pants y playera. ' + base + compra)
+        return intro + base + compra + ' ' + plazo
     if articulo and (consulta_precio or re.search(r'\btalla|\bmedida|\bdimens|\bcolor',t)):
         precios = {'careta':'$850 MXN; tallas chica, mediana y grande; colores azul o rojo',
                    'peto':'$905 MXN en tallas 00 a 4, o $1,015 MXN en talla 5',
@@ -139,6 +152,10 @@ def respuesta_equipo(pregunta, articulo=None, foto=False):
         if re.search(r'\b(funciona|funcional|estado|roto|seguro)\b',t):
             return intro + 'No puedo comprobar su estado ni su capacidad de protección con una fotografía. ' + compra
         return intro + 'Para entrenar se utiliza el equipo oficial adquirido en la escuela; una foto no permite comprobar su talla ni su estado. ' + compra
+    if articulo and articulo != 'mochila' and PREGUNTA_PLAZO.search(t):
+        return ('El equipo de protección es obligatorio a partir de cinta amarilla (9.º kup), así que un alumno de '
+                'nuevo ingreso (cinta blanca) no lo necesita desde el primer día; puede comprarlo antes o comenzar '
+                'con peto y careta. ' + compra)
     if articulo:
         verbo = 'se adquieren' if articulo in ('guantes', 'empeineras') else 'se adquiere'
         return (f'{con[0].upper() + con[1:]} {verbo} directamente en la escuela: el uniforme y todo el '
