@@ -72,3 +72,19 @@ def test_salida_tiene_formato_estable(agente):
     for clave in ('respuesta', 'decision', 'tipo_decision', 'ruta', 'confianza', 'explicacion',
                   'siguiente_paso', 'contexto', 'percepcion', 'plan', 'reglas_aplicadas'):
         assert clave in r
+
+
+def test_plazo_uniforme_alumno_nuevo(agente):
+    """Caso detectado en la prueba con usuarios: alumno nuevo no necesita el uniforme el primer día."""
+    r1 = agente.atender('¿Cuánto cuesta el uniforme?')
+    r2 = agente.atender('Ah ok. Entonces ahorita que es nuevo no lo necesita', None, r1['contexto'])
+    assert r2['decision'] == 'R8'
+    assert 'una semana' in r2['respuesta'] and 'pants y playera' in r2['respuesta']
+    r3 = agente.atender('¿El uniforme es obligatorio desde el primer día?')
+    assert 'no necesita el uniforme desde el primer día' in r3['respuesta']
+    assert '$1,000' in agente.atender('¿Cuánto cuesta el uniforme para alumnos nuevos?')['respuesta']
+
+
+def test_plazo_equipo_proteccion_alumno_nuevo(agente):
+    r = agente.atender('¿Mi hijo nuevo necesita peto?')
+    assert 'cinta amarilla' in r['respuesta'] and 'no lo necesita desde el primer día' in r['respuesta']
