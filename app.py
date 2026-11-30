@@ -25,8 +25,25 @@ WHATSAPP = 'https://wa.me/529616544587'
 EJEMPLOS = ['¿Qué días hay clases?', '¿Cuánto cuesta la mensualidad?', '¿Hay promociones este mes?',
             'Tengo este, ¿lo puedo llevar?', '¿Dónde están?']
 NOMBRE_CLASE = {'casco': 'Careta (casco)', 'guantes': 'Guantes', 'peto': 'Peto', 'uniforme': 'Uniforme'}
+VERDE, AMARILLO = '#0B6B1F', '#F2C200'          # colores del logo de la escuela
 
-st.set_page_config(page_title='Asistente MDK Tuchtlán', page_icon='🥋', layout='wide')
+
+def recurso(nombre):
+    ruta = RAIZ / 'assets' / nombre
+    return str(ruta) if ruta.exists() else None
+
+
+LOGO, ICONO, ASOCIACION = recurso('logo.png'), recurso('icono.png'), recurso('asociacion.png')
+AVATAR = {'assistant': ICONO, 'user': None}
+
+st.set_page_config(page_title='Asistente MDK Tuchtlán', page_icon=ICONO or '🥋', layout='wide')
+st.markdown(f"""
+<style>
+  h1, h2, h3 {{ color: {VERDE}; }}
+  .mdk-banda {{ height: 6px; border-radius: 3px; margin: -0.6rem 0 1rem 0;
+               background: linear-gradient(90deg, {VERDE} 0%, {VERDE} 55%, {AMARILLO} 100%); }}
+  .stTabs [aria-selected="true"] {{ color: {VERDE}; }}
+</style>""", unsafe_allow_html=True)
 
 
 # ======================================================================= conexión con la API
@@ -140,7 +157,10 @@ salud = estado_api()
 
 # ======================================================================= barra lateral
 with st.sidebar:
-    st.header('🥋 MDK Tuchtlán')
+    if LOGO:
+        st.image(LOGO, width=170)
+    else:
+        st.header('🥋 MDK Tuchtlán')
     if salud is None:
         st.error('Servicio de IA fuera de línea')
     elif salud['estado'] == 'ok':
@@ -155,9 +175,12 @@ with st.sidebar:
     st.divider()
     st.caption('Prototipo académico. Precios y promociones deben confirmarse con la escuela.')
     st.link_button('Hablar con una persona (WhatsApp)', WHATSAPP, width='stretch')
+    if ASOCIACION:
+        st.image(ASOCIACION, width=150, caption='Asociación Mexicana MDK, A.C. · Sistema Moo Duk Kwan')
 
 # ======================================================================= contenido
 st.title('Asistente de la escuela de taekwondo MDK Tuchtlán')
+st.markdown('<div class="mdk-banda"></div>', unsafe_allow_html=True)
 st.write('Resuelve dudas de familias sobre **horarios, costos, inscripción, ubicación, uniforme y equipo '
          'de protección**. También puedes **adjuntar una foto** de un artículo (careta, guantes, peto o '
          'uniforme) y preguntar si sirve, cuánto cuesta o dónde se compra.')
@@ -168,11 +191,11 @@ tab_chat, tab_foto, tab_monitor, tab_info = st.tabs(
 # ----------------------------------------------------------------------- 1. asistente (agente)
 with tab_chat:
     if not st.session_state.mensajes:
-        with st.chat_message('assistant'):
+        with st.chat_message('assistant', avatar=AVATAR['assistant']):
             st.write('¡Hola! Soy el asistente de MDK Tuchtlán. Escribe tu pregunta o adjunta una foto '
                      'con el clip 📎.')
     for m in st.session_state.mensajes:
-        with st.chat_message(m['rol']):
+        with st.chat_message(m['rol'], avatar=AVATAR.get(m['rol'])):
             if m.get('imagen'):
                 st.image(m['imagen'], width=200)
             if m.get('error'):
