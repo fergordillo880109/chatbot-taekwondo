@@ -29,6 +29,10 @@ CASOS = [
     ('C17', 'Talla con foto', [('¿Qué talla es?', 'casco_claro', 'R5')]),
     ('C18', 'Artículo en texto, luego seguimiento', [('¿Cuánto cuestan los guantes?', None, 'R1'),
                                                      ('¿y qué colores hay?', None, 'R8')]),
+    # Detectado en la prueba con usuarios (30/11/2026): plazo del uniforme para alumnos nuevos.
+    ('C19', 'Plazo del uniforme con memoria', [('¿Cuánto cuesta el uniforme?', None, 'R1'),
+                                              ('Ah ok. Entonces ahorita que es nuevo no lo necesita', None, 'R8')]),
+    ('C20', 'Plazo del uniforme directo', [('¿El uniforme es obligatorio desde el primer día?', None, 'R1')]),
 ]
 
 
