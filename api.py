@@ -28,6 +28,7 @@ from werkzeug.utils import secure_filename
 from mdk import promociones
 from mdk.agente import AgenteMDK, UMBRAL_VISUAL
 from mdk.chatbot import hoy_mexico
+from mdk.version import version_codigo
 from mdk.nlp import ClasificadorIntenciones
 from mdk.vision import ClasificadorVisual, ImagenInvalida
 
@@ -45,6 +46,7 @@ logging.getLogger('werkzeug').setLevel(logging.WARNING)
 
 # ---------------------------------------------------------------- modelos: se cargan UNA vez
 INICIO = time.time()
+CODIGO = version_codigo()            # huella del código con el que arrancó esta API
 NLP = ClasificadorIntenciones()
 VISION = ClasificadorVisual(os.getenv('MODELO_VISUAL', ClasificadorVisual().ruta))
 VISION.cargar()
@@ -172,7 +174,7 @@ def health():
     estado = 'ok' if VISION.disponible else 'degradado'
     _, error_promos = promociones.cargar()
     actual = promociones.vigente(hoy_mexico())
-    return jsonify({'estado': estado, 'version': VERSION,
+    return jsonify({'estado': estado, 'version': VERSION, 'codigo': CODIGO, 'pid': os.getpid(),
                     'promociones': {'error': error_promos,
                                     'vigente': None if actual is None else {
                                         'nombre': actual['nombre'],

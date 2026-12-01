@@ -9,8 +9,10 @@ Ejecutar:  streamlit run app.py
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -19,11 +21,15 @@ import requests
 import streamlit as st
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # para importar mdk/ desde cualquier carpeta
+from mdk.version import version_codigo  # noqa: E402
+
 RAIZ = Path(__file__).resolve().parent
 API_URL = os.getenv('API_URL', 'http://127.0.0.1:5000').rstrip('/')
 WHATSAPP = 'https://wa.me/529616544587'
-EJEMPLOS = ['¿Qué días hay clases?', '¿Cuánto cuesta la mensualidad?', '¿Hay promociones este mes?',
-            'Tengo este, ¿lo puedo llevar?', '¿Dónde están?']
+EJEMPLOS = ['¿Qué días y horarios tienen?', '¿Desde qué edad aceptan niños?',
+            '¿Cuánto cuesta y qué promociones hay?', '¿Qué necesito para inscribirme?',
+            '¿Tienen clase muestra gratuita?', '¿Dónde están ubicados?']
 NOMBRE_CLASE = {'casco': 'Careta (casco)', 'guantes': 'Guantes', 'peto': 'Peto', 'uniforme': 'Uniforme'}
 VERDE, AMARILLO = '#0B6B1F', '#F2C200'          # colores del logo de la escuela
 
@@ -54,29 +60,73 @@ def api_viva(timeout=2):
         return False
 
 
-@st.cache_resource(show_spinner=False)
-def iniciar_api():
-    """Arranca la API una sola vez por servidor (recurso compartido por todos los usuarios)."""
-    if api_viva():
-        return 'externa'
-    if os.getenv('AUTO_API', '1') == '0' or not API_URL.startswith(('http://127.0.0.1', 'http://localhost')):
-        return 'no_disponible'
-    (RAIZ / 'logs').mkdir(exist_ok=True)
+def salud_api(timeout=3):
     try:
-        import gunicorn  # noqa: F401
-        comando = [sys.executable, '-m', 'gunicorn', 'api:app', '--workers', '1', '--threads', '4',
-                   '--timeout', '120', '--bind', '127.0.0.1:5000']
-    except ImportError:
-        comando = [sys.executable, 'api.py']
-    proceso = subprocess.Popen(comando, cwd=RAIZ, stdout=open(RAIZ / 'logs' / 'api_proceso.log', 'a'),
-                               stderr=subprocess.STDOUT)
-    for _ in range(240):                       # TensorFlow puede tardar en cargar
-        if api_viva():
-            return 'iniciada'
-        if proceso.poll() is not None:
-            return 'fallo'
+        return requests.get(f'{API_URL}/health', timeout=timeout).json()
+    except (requests.exceptions.RequestException, ValueError):
+        return None
+
+
+@st.cache_resource(show_spinner=False)
+def control_api():
+    """Candado compartido por todos los usuarios: solo una sesión arranca o reinicia la API."""
+    return threading.Lock()
+
+
+def detener_api_anterior():
+    """Termina los procesos de una API vieja (python api.py o gunicorn api:app) de este servidor."""
+    for proc in Path('/proc').glob('[0-9]*'):
+        try:
+            cmd = (proc / 'cmdline').read_bytes().replace(b'\0', b' ').decode(errors='ignore')
+        except OSError:
+            continue
+        if int(proc.name) != os.getpid() and ('api:app' in cmd or cmd.rstrip().endswith('api.py')):
+            try:
+                os.kill(int(proc.name), signal.SIGTERM)
+            except OSError:
+                pass
+    for _ in range(30):
+        if not api_viva(timeout=1):
+            return True
         time.sleep(1)
-    return 'tardando'
+    return False
+
+
+def iniciar_api():
+    """Arranca la API si no está corriendo y la reinicia si corre una versión vieja del código.
+
+    Así, cuando se sube un cambio a GitHub, la API se actualiza sola sin «Reboot app».
+    """
+    local = API_URL.startswith(('http://127.0.0.1', 'http://localhost'))
+    esperado = version_codigo()
+    salud = salud_api()
+    if salud and salud.get('codigo') == esperado:
+        return 'al_dia'
+    if os.getenv('AUTO_API', '1') == '0' or not local:
+        return 'externa' if salud else 'no_disponible'
+    with control_api():
+        salud = salud_api()                          # otra sesión pudo haberla actualizado ya
+        if salud and salud.get('codigo') == esperado:
+            return 'al_dia'
+        if salud and not detener_api_anterior():
+            return 'no_se_pudo_reiniciar'
+        (RAIZ / 'logs').mkdir(exist_ok=True)
+        try:
+            import gunicorn  # noqa: F401
+            comando = [sys.executable, '-m', 'gunicorn', 'api:app', '--workers', '1', '--threads', '4',
+                       '--timeout', '120', '--bind', '127.0.0.1:5000']
+        except ImportError:
+            comando = [sys.executable, 'api.py']
+        proceso = subprocess.Popen(comando, cwd=RAIZ, stdout=open(RAIZ / 'logs' / 'api_proceso.log', 'a'),
+                                   stderr=subprocess.STDOUT, start_new_session=True)
+        for _ in range(240):                         # TensorFlow puede tardar en cargar
+            if api_viva():
+                getattr(estado_api, 'clear', lambda: None)()   # refresca el estado mostrado
+                return 'actualizada' if salud else 'iniciada'
+            if proceso.poll() is not None:
+                return 'fallo'
+            time.sleep(1)
+        return 'tardando'
 
 
 def llamar_api(ruta, **kwargs):
@@ -168,7 +218,7 @@ with st.sidebar:
     else:
         st.warning('Servicio parcial: el reconocimiento de fotos no está disponible')
     st.button('🔄 Nueva conversación', on_click=nueva_conversacion, width='stretch')
-    st.subheader('Prueba con')
+    st.subheader('Preguntas frecuentes')
     for ejemplo in EJEMPLOS:
         if st.button(ejemplo, key=f'ej_{ejemplo}', width='stretch'):
             st.session_state.ejemplo = ejemplo

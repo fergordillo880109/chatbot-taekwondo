@@ -329,6 +329,8 @@ class ChatbotMDK:
             intenciones = [i for i in intenciones if i != 'documentos']
         if 'reingreso' in intenciones and 'promocion' in intenciones:   # la promoción ya explica el reingreso
             intenciones = [i for i in intenciones if i != 'reingreso']
+        if 'promocion' in intenciones and 'costos' in intenciones and self._promo_actual():
+            intenciones = [i for i in intenciones if i != 'promocion']   # «costos» ya resume la promoción
         if 'promocion' in intenciones:                    # la promoción ya incluye los costos
             intenciones = [i for i in intenciones if i not in ('costos', 'mensualidad')]
         if not intenciones and t in ('y en diciembre', 'y diciembre', 'y en noviembre', 'y noviembre'):

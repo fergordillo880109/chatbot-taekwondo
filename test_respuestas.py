@@ -45,3 +45,8 @@ def test_tono_sin_muletillas():
     for pregunta in ('¿Cuánto cuesta?', '¿Dónde están?', '¿Qué días hay clases?', 'asdf', '¿Qué documentos necesito?'):
         texto = responder(pregunta)['respuesta']
         assert not texto.startswith(('¡Con gusto', '¡Claro')), pregunta
+
+
+def test_costos_y_promociones_juntos():
+    texto = responder('¿Cuánto cuesta y qué promociones hay?')['respuesta']
+    assert 'Costos regulares' in texto and '$1,650' in texto and '2×1' in texto
