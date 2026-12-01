@@ -46,17 +46,26 @@ flowchart LR
 | R7 | El texto y la foto no coinciden | Deliberativa | Pide aclaración |
 | R8 | «¿Y cuánto cuesta?» después de hablar de un artículo | Deliberativa | Usa la memoria de la conversación |
 | R9 | Talla, autenticidad, estado u homologación | Seguridad | Declara el límite y remite a la escuela |
+| R10 | Imagen que no es un artículo + pregunta clara (p. ej. un flyer y «¿sigue vigente?») | Deliberativa | Responde el texto y aclara lo de la imagen |
 
 Cada respuesta incluye `decision`, `ruta` (componentes usados), `confianza`, `explicacion` y `siguiente_paso`. La interfaz los muestra en «¿Cómo decidió el asistente?».
+
+## Cómo cambiar las promociones
+
+Las promociones están en **`promociones.toml`** (raíz del repositorio), no en el código. En GitHub: abrir el archivo → lápiz ✏️ → cambiar fechas, porcentajes o `true`/`false` → **Commit changes**. La app se actualiza sola en 1–2 minutos y la pestaña **Monitoreo** muestra la promoción vigente o, si el archivo quedó mal escrito, el aviso exacto del error (mientras tanto el asistente no ofrece promociones y deriva a WhatsApp). Las instrucciones están dentro del mismo archivo.
+
+Precios regulares, horarios, dirección y requisitos: `mdk/conocimiento.py`.
 
 ## Estructura
 
 ```
 app.py                  Interfaz Streamlit (consume la API)
+promociones.toml        Promociones editables sin tocar el código
 api.py                  API REST Flask
 mdk/
-  conocimiento.py       Precios, horarios, dirección, promociones (único lugar para actualizarlos)
+  conocimiento.py       Precios, horarios, dirección, requisitos (único lugar para actualizarlos)
   chatbot.py            Chatbot de reglas (proyectos 1 y 2)
+  promociones.py        Lee y valida promociones.toml
   datos_intenciones.py  Frases de entrenamiento y prueba independiente
   nlp.py                Preprocesamiento + TF-IDF + LinearSVC
   vision.py             Carga del modelo .keras, validación y preprocesamiento de imágenes
@@ -117,4 +126,4 @@ Las frases de prueba fueron redactadas para el proyecto y no son conversaciones 
 - Las fotos se procesan en memoria y no se guardan. El log registra hora, decisión, clase y confianza, nunca la imagen ni el mensaje completo.
 - Se pide no fotografiar a niñas, niños ni a otras personas: solo el artículo.
 - La foto identifica el **tipo** de artículo; no comprueba talla, autenticidad, estado ni homologación.
-- Precios y promociones están en `mdk/conocimiento.py` y deben confirmarse con la escuela antes de difundir la app.
+- Precios (`mdk/conocimiento.py`) y promociones (`promociones.toml`) deben confirmarse con la escuela antes de difundir la app.

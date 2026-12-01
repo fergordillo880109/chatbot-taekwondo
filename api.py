@@ -25,7 +25,9 @@ from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
+from mdk import promociones
 from mdk.agente import AgenteMDK, UMBRAL_VISUAL
+from mdk.chatbot import hoy_mexico
 from mdk.nlp import ClasificadorIntenciones
 from mdk.vision import ClasificadorVisual, ImagenInvalida
 
@@ -168,7 +170,15 @@ def inicio():
 @app.get('/health')
 def health():
     estado = 'ok' if VISION.disponible else 'degradado'
+    _, error_promos = promociones.cargar()
+    actual = promociones.vigente(hoy_mexico())
     return jsonify({'estado': estado, 'version': VERSION,
+                    'promociones': {'error': error_promos,
+                                    'vigente': None if actual is None else {
+                                        'nombre': actual['nombre'],
+                                        'inicio': actual['inicio'].isoformat(),
+                                        'fin': actual['fin'].isoformat(),
+                                        'texto': promociones.texto_completo(actual)}},
                     'componentes': {'chatbot_reglas': True, 'clasificador_intenciones': True,
                                     'clasificador_visual': VISION.disponible},
                     'detalle_visual': None if VISION.disponible else 'modelo no cargado',

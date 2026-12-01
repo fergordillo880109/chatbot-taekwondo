@@ -1,0 +1,42 @@
+# =====================================================================
+#  PROMOCIONES DE MDK TUCHTLÁN
+# =====================================================================
+#  Cómo cambiar una promoción desde GitHub:
+#    1. Abre este archivo y presiona el lápiz (Edit).
+#    2. Cambia los valores que están después del signo «=».
+#    3. Presiona «Commit changes». La app se actualiza sola en 1–2 minutos.
+#
+#  Para AGREGAR una promoción: copia un bloque completo, desde
+#  [[promocion]] hasta la línea en blanco, pégalo al final y cambia
+#  sus valores.  Para QUITARLA: borra su bloque completo.
+#
+#  Reglas para no romper el archivo:
+#    - Las fechas van así: 2026-11-01 (año-mes-día), sin comillas.
+#    - Los textos van entre comillas: "Nuevo ingreso".
+#    - true = sí,  false = no  (en minúsculas, sin comillas).
+#    - Los descuentos son porcentajes sin el signo %: 25 significa 25 %.
+#    - Las líneas que empiezan con # son notas; el programa las ignora.
+#
+#  Después de guardar, revisa la pestaña «Monitoreo» de la app:
+#  ahí aparece la promoción vigente o un aviso si el archivo tiene un error.
+# =====================================================================
+
+[[promocion]]
+nombre = "Nuevo ingreso de octubre"
+inicio = 2026-10-01
+fin = 2026-10-31
+solo_nuevo_ingreso = true      # true: no aplica a reingresos
+inscripcion_gratis = true      # true: no se cobra la inscripción
+colegiatura_2x1 = false        # true: pagas el primer mes y el siguiente es gratis
+descuento_uniforme = 20        # porcentaje de descuento en el uniforme (0 = sin descuento)
+nota = ""                      # texto adicional opcional que se agrega al final
+
+[[promocion]]
+nombre = "Nuevo ingreso de noviembre y diciembre"
+inicio = 2026-11-01
+fin = 2026-12-31
+solo_nuevo_ingreso = true
+inscripcion_gratis = false
+colegiatura_2x1 = true
+descuento_uniforme = 25
+nota = ""

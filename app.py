@@ -265,6 +265,15 @@ with tab_monitor:
         m = requests.get(f'{API_URL}/metrics', timeout=5).json()
     except (requests.exceptions.RequestException, ValueError):
         m = None
+    st.subheader('Promoción vigente')
+    promos = (estado_api() or {}).get('promociones') or {}
+    if promos.get('error'):
+        st.error('⚠️ ' + promos['error'] + ' Mientras se corrige, el asistente no ofrece promociones.')
+    elif promos.get('vigente'):
+        st.success(f"**{promos['vigente']['nombre']}** — {promos['vigente']['texto']}")
+    else:
+        st.info('Hoy no hay una promoción vigente en promociones.toml.')
+    st.caption('Las promociones se editan en el archivo promociones.toml del repositorio de GitHub.')
     if m is None:
         st.error('No se pudieron obtener las métricas: la API no responde.')
     else:
@@ -312,4 +321,5 @@ with tab_info:
 | Foto dudosa | Pide otra foto |
 | Foto y texto no coinciden | Pide aclarar |
 | Pregunta de seguimiento | Usa el artículo que se mencionó antes |
+| Imagen que no es un artículo + pregunta clara | Responde la pregunta escrita |
 """)
