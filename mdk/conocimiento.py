@@ -20,9 +20,11 @@ ESCUELA = {
                'mochila': 930, 'paquete': 3490, 'paquete_mochila': 4420},
     # Edad excepcional de “2.8 meses” pendiente de aclarar. No automatizar como admisión confirmada.
     'edad_regular': 3,
-    'horarios': '¡Claro! Tenemos clases de lunes a jueves: 5:00–6:00 p. m., Preescolar e Infantil Menor (aprox. 3–9 años); 6:00–7:00 p. m., Infantil Mayor y Juveniles (aprox. 9 años en adelante). Te ayudamos a elegir el grupo según la edad y el nivel del alumno; a los 9 años valoramos cuál de los dos turnos le conviene.',
-    'promocion_octubre': {'inicio': '2026-10-01', 'fin': '2026-10-31', 'descuento_uniforme': 0.20},
-    'promocion_nov_dic': {'inicio': '2026-11-01', 'fin': '2026-12-31',
-                         'descuento_uniforme': 0.25, 'inscripcion_gratis': False},
+    # Alumnos de nuevo ingreso: plazo para comprar el uniforme oficial; mientras, pants y playera.
+    'plazo_uniforme_nuevo': 'una semana',
+    'horarios': 'Tenemos clases de lunes a jueves: 5:00–6:00 p. m., Preescolar e Infantil Menor (aprox. 3–9 años); 6:00–7:00 p. m., Infantil Mayor y Juveniles (aprox. 9 años en adelante). Te ayudamos a elegir el grupo según la edad y el nivel del alumno; a los 9 años valoramos cuál de los dos turnos le conviene.',
+    # Las PROMOCIONES ya no se editan aquí: están en el archivo promociones.toml (en la raíz del proyecto).
 }
-CONTACTO = f"Escríbenos por WhatsApp al {ESCUELA['whatsapp']} y con gusto te atenderemos personalmente."
+CONTACTO = f"Escríbenos por WhatsApp al {ESCUELA['whatsapp']} para recibir atención personal."
+REQUISITOS = ('copia del acta de nacimiento, copia de la INE del tutor y dos fotografías tamaño infantil. '
+              'Puedes entregarlos después de inscribirte.')

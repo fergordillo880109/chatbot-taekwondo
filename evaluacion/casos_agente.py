@@ -33,6 +33,14 @@ CASOS = [
     ('C19', 'Plazo del uniforme con memoria', [('¿Cuánto cuesta el uniforme?', None, 'R1'),
                                               ('Ah ok. Entonces ahorita que es nuevo no lo necesita', None, 'R8')]),
     ('C20', 'Plazo del uniforme directo', [('¿El uniforme es obligatorio desde el primer día?', None, 'R1')]),
+    # Detectados en la prueba con usuarios (30/11/2026).
+    ('C21', 'Flyer de promoción + pregunta clara', [('¿Esta promoción sigue vigente?', 'dudosa', 'R10')]),
+    ('C22', 'Otra arte marcial (karate)', [('Hola. Ahí son clases de karate', None, 'R1')]),
+    ('C23', 'Costos y requisitos en una sola respuesta',
+     [('me das costos y qué se requiere para la inscripción', None, 'R1')]),
+    ('C24', 'Pedir información general', [('me regalas información', None, 'R1')]),
+    ('C25', 'Información completa por edad',
+     [('tengo un hijo de 7 años dame la información completa para su edad', None, 'R1')]),
 ]
 
 

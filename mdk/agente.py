@@ -23,6 +23,8 @@ Tabla de decisiones (se documenta igual en el reporte):
   R7  Foto y texto se contradicen                        → aclarar               (deliberativa)
   R8  Seguimiento sin foto sobre el artículo anterior    → usar memoria          (deliberativa)
   R9  Talla, autenticidad, estado u homologación         → declarar el límite    (seguridad)
+  R10 Imagen que no parece equipo + pregunta escrita clara
+      sobre otro tema (promociones, horarios…)          → responder el texto    (deliberativa)
 
 La CNN identifica el TIPO de artículo. Nunca afirma talla, autenticidad,
 estado ni capacidad de protección.
@@ -165,6 +167,17 @@ class AgenteMDK:
         clase, confianza = vision['clase'], vision['confianza']
         reconocido = _articulo_de_clase(clase)
         nombre = NOMBRES[reconocido]
+
+        if confianza < UMBRAL_VISUAL and not generica and 'equipamiento' not in reglas['intenciones']:   # R10
+            respuesta = (reglas['respuesta'] + '\n\n*Nota: la imagen no parece ser un artículo de equipo (careta, '
+                         'guantes, peto o uniforme), así que respondí con base en tu pregunta escrita.*')
+            return self._salida('R10', 'deliberativa', respuesta, ['vision', 'reglas', 'prioridad_texto'], confianza,
+                                f'La CNN no reconoció un artículo (confianza {confianza:.0%}) y la pregunta escrita '
+                                'tiene un tema claro: se respondió el texto.',
+                                'Si querías consultar un artículo, envía una foto donde se vea solo ese artículo.',
+                                ctx_bot, vision=vision,
+                                ctx_extra={'ultimo_articulo': ctx.get('ultimo_articulo'), 'pregunta_pendiente': None},
+                                pasos=['clasificar_imagen', 'confianza_baja', 'priorizar_texto'])
 
         if confianza < UMBRAL_VISUAL:                                           # R6
             top = sorted(vision['probabilidades'].items(), key=lambda kv: -kv[1])[:2]

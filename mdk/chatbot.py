@@ -14,7 +14,8 @@ import unicodedata
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from .conocimiento import ESCUELA, CONTACTO
+from . import promociones
+from .conocimiento import ESCUELA, CONTACTO, REQUISITOS
 
 try:
     from nltk.tokenize import RegexpTokenizer
@@ -41,6 +42,7 @@ def normalizar(texto):
 # MÓDULO 4 — Reglas de reconocimiento de intenciones
 # Se permiten varias intenciones en un mensaje; orden fijo y respuestas sin azar.
 PATRONES = {
+    'otras_artes': r'\b(karate|judo|box|boxeo|kung fu|kungfu|jiu ?jitsu|jiujitsu|kickboxing|kick boxing|muay thai|mma|aikido|capoeira|kendo|lucha libre)\b',
     'reingreso': r'\b(reingreso|regresar|regreso|regresa|volver|baja|exalumno)\b',
     'promocion': r'\b(promocion|promociones|descuento|gratis|gratuito|gratuita|2x1|octubre|noviembre|diciembre|enero)\b',
     'ubicacion': r'\b(donde|ubicacion|direccion|domicilio)\b|como (?:puedo |podemos )?llegar\b',
@@ -49,7 +51,7 @@ PATRONES = {
     'visita': r'\b(?:puedo|podemos|podria|podriamos) (?:ir|asistir|llegar|llevar|visitar)\b|que (?:necesito|debo|tengo que) (?:para )?(?:llevar|asistir|ir)\b|primera clase|primer dia',
     'fin_semana': r'\b(sabado|sabados|domingo|domingos|sabatino|sabatinos|dominical|dominicales)\b|fin(?:es)? de semana|weekend',
     'edades': r'\b(edad|edades|anos|preescolar|preescolares|adultos|adulto|nina|ninas|nino|ninos|juvenil|juveniles|infantil|infantiles)\b',
-    'documentos': r'\b(documentos|documentacion|requisitos|acta|ine|fotografias|papeles)\b|que (?:necesito|necesita|necesitan|piden|se necesita|debo llevar|tengo que llevar) para (?:inscribirme|inscribirse|inscribir|ingresar|entrar)\b',
+    'documentos': r'\b(documentos|documentacion|requisitos?|requier\w*|acta|ine|fotografias|papeles)\b|que (?:necesito|necesita|necesitan|piden|se necesita|debo llevar|tengo que llevar) para (?:inscribirme|inscribirse|inscribir|ingresar|entrar)\b',
     'clase_muestra': r'\b(prueba|muestra|probar|cita|reservar|reserva)\b',
     'uniforme': r'\b(uniforme|dobok|ropa|pants|playera|logos|logotipos)\b',
     'proteccion': r'\b(proteccion|protecciones|equipo|amarilla|careta|casco|peto|petos|guantes|codera|coderas|espinillera|espinilleras|concha|bucal|empeineras|mochila)\b',
@@ -60,9 +62,15 @@ PATRONES = {
     'costos': r'\b(costo|costos|precio|precios|tarifa|tarifas)\b|cuanto (?:cuesta|cuestan|cobran|vale|valen|pago|pagaria|debo|es|son)',
     'descripcion_clases': r'como (?:son|es|funcionan|funciona) (?:las |la |sus |tus )?clases?\b|que (?:hacen|ensenan|aprenden|se aprende|se hace) (?:en |durante )?(?:las |la |sus )?clases?\b|en que consisten (?:las |sus )?clases\b',
     'identidad': r'que es mdk|que es la escuela|asociacion|moo duk',
-    'ayuda': r'\b(ayuda|menu|informes|informacion)\b',
+    'ayuda': r'\b(ayuda|ayudame|menu|opciones)\b',
+    'informacion': r'\b(informes|informacion|info|informarme)\b',
 }
 REGLAS = {k: re.compile(v) for k, v in PATRONES.items()}
+OTRAS_ARTES_NOMBRE = {'karate': 'karate', 'judo': 'judo', 'box': 'box', 'boxeo': 'box', 'kung fu': 'kung fu',
+                      'kungfu': 'kung fu', 'jiu jitsu': 'jiu-jitsu', 'jiujitsu': 'jiu-jitsu',
+                      'kickboxing': 'kickboxing', 'kick boxing': 'kickboxing', 'muay thai': 'muay thai',
+                      'mma': 'artes marciales mixtas (MMA)', 'aikido': 'aikido', 'capoeira': 'capoeira',
+                      'kendo': 'kendo', 'lucha libre': 'lucha libre'}
 
 # Respuestas controladas sobre artículos oficiales y precios de la escuela.
 def articulo_mencionado(t):
@@ -176,18 +184,95 @@ class ChatbotMDK:
         self.mes_consulta = None
         self.cerrado = False
 
+    # ---------------- promociones (se leen de promociones.toml) ----------------
+    def _mes_objetivo(self, t):
+        """Mes y año sobre los que se pregunta: el mencionado o el actual."""
+        mes = self.mes_consulta or self.fecha.month
+        anio = self.fecha.year if mes >= self.fecha.month - 1 else self.fecha.year + 1
+        anos = re.findall(r'\b(20\d{2})\b', t)
+        if anos:
+            anio = int(anos[0])
+        return anio, mes
+
+    def _promo_actual(self):
+        """Promoción vigente hoy que aplica a quien pregunta (o None)."""
+        p = promociones.vigente(self.fecha)
+        if p and p['solo_nuevo_ingreso'] and self.tipo_alumno == 'reingreso':
+            return None
+        return p
+
+    def _resumen_promo(self):
+        p = self._promo_actual()
+        return (' ' + promociones.resumen(p)) if p else ''
+
     def promocion(self, texto):
+        t = normalizar(texto)
         c = ESCUELA['costos']
-        if self.tipo_alumno == 'reingreso':
-            return f"La promoción es exclusiva de nuevo ingreso. En reingreso se paga la colegiatura vigente: ${c['mensualidad']:,} MXN al mes. ¡Nos dará gusto recibirte de nuevo!"
-        if self.mes_consulta in (11, 12):
-            gratis = 'diciembre de 2026' if self.mes_consulta == 11 else 'enero de 2027'
-            uniforme = round(c['uniforme'] * (1-ESCUELA['promocion_nov_dic']['descuento_uniforme']))
-            total = c['inscripcion'] + c['mensualidad'] + uniforme
-            return (f"Para NUEVO INGRESO en noviembre y diciembre de 2026: inscripción ${c['inscripcion']:,}, primera mensualidad ${c['mensualidad']:,} y la siguiente gratis; uniforme con 25 % de descuento: ${uniforme:,}. Suma de estos conceptos: ${total:,} MXN. Si el primer mes pagado es {'noviembre' if self.mes_consulta == 11 else 'diciembre'}, el mes gratis es {gratis}. Tienes una semana desde la inscripción para comprar el uniforme conservando la promoción. No aplica a reingresos.")
-        if self.mes_consulta == 10:
-            return '¡En octubre de 2026 tu inscripción es gratis y tienes 20 % de descuento en el uniforme! El uniforme queda en $800 y la mensualidad es de $600. La suma de uniforme y primera mensualidad es $1,400 MXN. Tienes una semana desde tu inscripción para comprar el uniforme conservando la promoción.'
-        return '¡Con gusto te orientamos sobre las promociones para la fecha que te interesa! ' + CONTACTO
+        anio, mes = self._mes_objetivo(t)
+        p = promociones.del_mes(anio, mes)
+        nombre_mes = f'{promociones.MESES[mes - 1]} de {anio}'
+        actual = promociones.vigente(self.fecha)
+        if p is None:
+            texto_base = f'No tenemos una promoción registrada para {nombre_mes}.'
+            if actual and (anio, mes) != (self.fecha.year, self.fecha.month):
+                return texto_base + ' La promoción vigente es esta: ' + promociones.texto_completo(actual, self.fecha.month)
+            return texto_base + ' ' + CONTACTO
+        if p['fin'] < self.fecha:
+            texto_base = f"La promoción «{p['nombre']}» terminó el {promociones.fecha_texto(p['fin'])}."
+            if actual:
+                return texto_base + ' Ahora está vigente esta: ' + promociones.texto_completo(actual, self.fecha.month)
+            return texto_base + ' ' + CONTACTO
+        if p['solo_nuevo_ingreso'] and self.tipo_alumno == 'reingreso':
+            return (f"La promoción es exclusiva de nuevo ingreso. En reingreso se paga la colegiatura vigente: "
+                    f"${c['mensualidad']:,} MXN al mes. ¡Nos dará gusto recibirte de nuevo!")
+        prefijo = ''
+        if p['inicio'] <= self.fecha and re.search(r'\b(vigente|sigue|siguen|todavia|aun|valida|aplica|activa)\b', t):
+            prefijo = f"Sí, está vigente hasta el {promociones.fecha_texto(p['fin'])}. "
+        return prefijo + promociones.texto_completo(p, mes)
+
+    # ---------------- información completa por edad ----------------
+    def info_completa(self, edad, t):
+        c = ESCUELA['costos']
+        quien = ('un niño' if re.search(r'\b(hijo|nino|sobrino|nieto)\b', t) else
+                 'una niña' if re.search(r'\b(hija|nina|sobrina|nieta)\b', t) else 'alguien')
+        if edad < 9:
+            grupo = 'Preescolar e Infantil Menor, de lunes a jueves de 5:00 a 6:00 p. m.'
+        elif edad == 9:
+            grupo = ('a los 9 años lo valoramos según su edad y nivel: puede ser el turno de 5:00 a 6:00 p. m. '
+                     'o el de 6:00 a 7:00 p. m., de lunes a jueves.')
+        else:
+            grupo = 'Infantil Mayor y Juveniles, de lunes a jueves de 6:00 a 7:00 p. m.'
+        p = self._promo_actual()
+        uniforme = f"${c['uniforme']:,} MXN"
+        if p and p['descuento_uniforme']:
+            uniforme += f" (${promociones.montos(p)['uniforme']:,} con la promoción)"
+        lineas = [
+            f'¡Qué gusto! Esta es la información para {quien} de {edad} años:',
+            f'• **Grupo:** {grupo}',
+            f"• **Costos:** inscripción ${c['inscripcion']:,} y mensualidad ${c['mensualidad']:,} MXN.{self._resumen_promo()}",
+            f'• **Requisitos:** {REQUISITOS}',
+            f"• **Uniforme:** {uniforme}; tiene {ESCUELA['plazo_uniforme_nuevo']} para comprarlo y, mientras tanto, "
+            'puede venir con pants y playera.',
+            '• **Clase muestra gratuita** para que nos conozca.',
+            f"📍 Estamos en {ESCUELA['direccion']}.",
+            f"¿Te gustaría agendar su clase muestra? Escríbenos por WhatsApp al {ESCUELA['whatsapp']}.",
+        ]
+        return '  \n'.join(lineas)
+
+    def presentacion(self):
+        p = self._promo_actual()
+        promo = f" Este mes, para nuevo ingreso: {promociones.beneficios(p)}." if p else ''
+        c = ESCUELA['costos']
+        datos = '  \n'.join([
+            f"📍 {ESCUELA['direccion']}.",
+            '🕔 Lunes a jueves: 5:00–6:00 p. m. Preescolar e Infantil Menor (3 a 9 años) · '
+            '6:00–7:00 p. m. Infantil Mayor y Juveniles.',
+            f"💲 Inscripción ${c['inscripcion']:,} y mensualidad ${c['mensualidad']:,} MXN.{promo}",
+            '🥋 Puedes venir a una **clase muestra gratuita** con pants y playera.',
+        ])
+        return ('Somos **MDK Tuchtlán**, escuela de **taekwondo** que forma parte de la **Asociación Mexicana MDK, '
+                'A.C.** (sistema Moo Duk Kwan). Formamos niñas, niños y jóvenes con disciplina, respeto y constancia.'
+                '\n\n' + datos + '\n\n¿Qué edad tiene quien desea entrenar? Así te recomiendo su grupo.')
 
     def responder(self, mensaje):
         t = normalizar(mensaje)
@@ -204,25 +289,26 @@ class ChatbotMDK:
             self.tipo_alumno = 'reingreso'
         elif re.search(r'nuevo ingreso|primera vez|soy nuevo|es nuevo', t):
             self.tipo_alumno = 'nuevo'
-        meses = {'octubre':10, 'noviembre':11, 'diciembre':12, 'enero':1}
-        encontrados = [v for k,v in meses.items() if re.search(r'\b'+k+r'\b', t)]
+        encontrados = [i + 1 for i, m in enumerate(promociones.MESES) if re.search(r'\b' + m + r'\b', t)]
         if encontrados:
             self.mes_consulta = encontrados[0]
         elif self.mes_consulta is None:
-            self.mes_consulta = self.fecha.month if self.fecha.year == 2026 else None
-        # Beneficios o descuentos retoman la promoción vigente, incluso si se pregunta «¿y los beneficios?».
-        # Esta consulta se resuelve antes de «mes», que de otro modo activaría la mensualidad.
-        if re.search(r'\b(beneficio|beneficios|descuento|descuentos)\b', t):
-            anos = re.findall(r'\b20\d{2}\b', t)
-            if anos and any(a != '2026' for a in anos) and not ('enero' in t and '2027' in anos):
-                respuesta = 'Para conocer las promociones de ese año, ' + CONTACTO[0].lower() + CONTACTO[1:]
-            else:
-                respuesta = self.promocion(t)
-            return self._guardar(mensaje, ['promocion'], respuesta)
-        intenciones = [k for k,r in REGLAS.items() if r.search(t)]
-        if re.fullmatch(r'(hola|buenas|buenos dias|buenas tardes|buenas noches)',t):
+            self.mes_consulta = self.fecha.month
+        saluda = bool(re.match(r'(hola|buenas|buenos dias|buenas tardes|buenas noches)\b', t))
+        if re.fullmatch(r'(?:(?:ok|okey|vale|perfecto|listo|excelente|muy bien|si)\s+)?(?:muchas\s+)?gracias'
+                        r'(?:\s+(?:por todo|por la informacion|por la info|muy amable|igualmente))?', t):
+            return self._guardar(mensaje, ['agradecimiento'],
+                                 '¡A ti! Si tienes otra duda, aquí estoy. Te esperamos en MDK Tuchtlán.')
+        # Beneficios o descuentos retoman la promoción, incluso si se pregunta «¿y los beneficios?».
+        # Se resuelve antes de «mes», que de otro modo activaría la mensualidad.
+        if re.search(r'\b(beneficio|beneficios|descuento|descuentos)\b', t) and not articulo_mencionado(t):
+            return self._guardar(mensaje, ['promocion'], self._con_saludo(self.promocion(t), saluda))
+        intenciones = [k for k, r in REGLAS.items() if r.search(t)]
+        if re.fullmatch(r'(hola|buenas|buenos dias|buenas tardes|buenas noches)', t):
             intenciones = ['saludo']
         # Evitar respuestas genéricas duplicadas cuando hay temas específicos.
+        if 'otras_artes' in intenciones:
+            intenciones = [i for i in intenciones if i not in ('horarios', 'descripcion_clases', 'informacion', 'ayuda')]
         if 'fin_semana' in intenciones:
             intenciones = [i for i in intenciones if i not in ('horarios', 'visita')]
         if 'costos' in intenciones and not re.search(r'cuantos anos|desde que edad|a que edad', t):
@@ -231,73 +317,130 @@ class ChatbotMDK:
             intenciones = [i for i in intenciones if i != 'edades']
         if 'ubicacion' in intenciones and re.search(r'como (?:puedo |podemos )?llegar', t):
             intenciones = [i for i in intenciones if i != 'visita']
-        if 'clase_muestra' in intenciones and not re.search(r'promocion|descuento|noviembre|diciembre|2x1',t):
+        if 'clase_muestra' in intenciones and not re.search(r'promocion|descuento|noviembre|diciembre|2x1', t):
             intenciones = [i for i in intenciones if i != 'promocion']
         if 'uniforme' in intenciones or 'evaluaciones' in intenciones or 'mensualidad' in intenciones or 'proteccion' in intenciones:
             intenciones = [i for i in intenciones if i != 'costos']
         if 'documentos' in intenciones and not re.search(r'costo|precio|cuanto|cobran', t):
             intenciones = [i for i in intenciones if i != 'inscripcion']
-        if 'proteccion' in intenciones and not re.search(r'examen|kup|grado|cuello',t):
-            intenciones = [i for i in intenciones if i != 'evaluaciones']
-        if not intenciones and t in ('y en diciembre','y diciembre','y en noviembre','y noviembre'):
+        if 'costos' in intenciones:                       # «costos» ya incluye inscripción y mensualidad
+            intenciones = [i for i in intenciones if i not in ('inscripcion', 'mensualidad')]
+        if 'inscripcion' in intenciones:                  # «inscripción» ya incluye los requisitos
+            intenciones = [i for i in intenciones if i != 'documentos']
+        if 'reingreso' in intenciones and 'promocion' in intenciones:   # la promoción ya explica el reingreso
+            intenciones = [i for i in intenciones if i != 'reingreso']
+        if 'promocion' in intenciones:                    # la promoción ya incluye los costos
+            intenciones = [i for i in intenciones if i not in ('costos', 'mensualidad')]
+        if not intenciones and t in ('y en diciembre', 'y diciembre', 'y en noviembre', 'y noviembre'):
             intenciones = ['promocion']
+        # Información completa para una edad concreta («tengo un hijo de 7 años, dame la información»).
+        edad_match = re.search(r'\b(\d{1,2}) anos\b', t)
+        pide_todo = ('informacion' in intenciones or 'ayuda' in intenciones or
+                     re.search(r'\b(completa|todo|toda|detalles)\b', t))
+        if edad_match and pide_todo and 3 <= int(edad_match.group(1)) < 18:
+            respuesta = self.info_completa(int(edad_match.group(1)), t)
+            return self._guardar(mensaje, ['informacion_completa'], self._con_saludo(respuesta, saluda))
+        # «Ayuda» e «información» solo se responden si no hay un tema más concreto.
+        if len(intenciones) > 1:
+            intenciones = [i for i in intenciones if i not in ('ayuda', 'informacion', 'saludo')] or intenciones
         if not intenciones:
             intenciones = ['desconocida']
         # El equipamiento tiene prioridad sobre patrones genéricos de costo o visita.
         if ('proteccion' in intenciones or 'uniforme' in intenciones or
-            articulo_mencionado(t) or re.search(r'\b(equipo completo|equipo basico)\b',t)):
-            return self._guardar(mensaje, ['equipamiento'], respuesta_equipo(mensaje))
+                articulo_mencionado(t) or re.search(r'\b(equipo completo|equipo basico)\b', t)):
+            return self._guardar(mensaje, ['equipamiento'], self._con_saludo(respuesta_equipo(mensaje), saluda))
         c = ESCUELA['costos']
+        wa = ESCUELA['whatsapp']
         respuestas = {
-            'saludo': '¡Hola! Bienvenido a MDK Tuchtlán. Con gusto te ayudamos a conocer nuestros horarios, clases, costos y promociones. ¿Qué te gustaría saber?',
-            'descripcion_clases': '¡Nuestras clases son de taekwondo y recibimos alumnos principiantes y avanzados! Tenemos grupos preescolares, infantiles y juveniles, y te ayudamos a elegir el grupo según la edad y el nivel. Promovemos la disciplina, el respeto y la constancia. ¡Puedes conocernos con una clase muestra gratuita! ¿Qué edad tiene quien desea asistir?',
-            'identidad': '¡Somos MDK Tuchtlán! Una escuela de taekwondo de la Asociación Mexicana MDK, sistema Moo Duk Kwan. Promovemos la disciplina, el respeto y la constancia.',
+            'saludo': ('¡Hola! Bienvenido a MDK Tuchtlán, escuela de taekwondo. Puedo informarte sobre horarios, '
+                       'costos, promociones, inscripción, ubicación, uniforme y equipo. ¿Qué te gustaría saber?'),
+            'informacion': self.presentacion(),
+            'otras_artes': '',
+            'descripcion_clases': ('Nuestras clases son de taekwondo y recibimos alumnos principiantes y avanzados en '
+                                   'grupos preescolares, infantiles y juveniles. Elegimos el grupo según la edad y el '
+                                   'nivel, y promovemos la disciplina, el respeto y la constancia. Puedes conocernos con '
+                                   'una clase muestra gratuita. ¿Qué edad tiene quien desea asistir?'),
+            'identidad': ('Somos MDK Tuchtlán, escuela de taekwondo que forma parte de la Asociación Mexicana MDK, '
+                          'A.C. (sistema Moo Duk Kwan). Promovemos la disciplina, el respeto y la constancia.'),
             'horarios': ESCUELA['horarios'],
-            'fin_semana': 'Por el momento, nuestras clases regulares son de lunes a jueves; no tenemos clases regulares los sábados ni domingos. Tenemos dos horarios: de 5:00 a 6:00 p. m. para Preescolar e Infantil Menor, y de 6:00 a 7:00 p. m. para Infantil Mayor y Juveniles. ¡Con gusto te ayudamos a elegir el grupo según la edad y el nivel!',
-            'ubicacion': '¡Nos encontramos en '+ESCUELA['direccion']+'. ¡Te esperamos!',
+            'fin_semana': ('Por ahora nuestras clases son de lunes a jueves; no hay clases los sábados ni domingos. '
+                           'Horarios: de 5:00 a 6:00 p. m. Preescolar e Infantil Menor, y de 6:00 a 7:00 p. m. '
+                           'Infantil Mayor y Juveniles.'),
+            'ubicacion': 'Estamos en ' + ESCUELA['direccion'] + '. ¡Te esperamos!',
             'contacto': CONTACTO,
-            'edades': '¡Sí! Tenemos clases para niñas y niños desde los 3 años, en grupos preescolares, infantiles y juveniles. ¿Qué edad tiene tu hija o hijo? Así te orientamos sobre su grupo.',
-            'visita': '¡Nos encantará recibirlos! Tenemos clases de lunes a jueves: de 5:00 a 6:00 p. m. para Preescolar e Infantil Menor, y de 6:00 a 7:00 p. m. para Infantil Mayor y Juveniles. Para conocer las clases pueden asistir a una clase muestra gratuita con pants y playera. Escríbenos por WhatsApp al 961-654-4587 para coordinar su visita y elegir el horario según la edad y el nivel.',
-            'documentos': 'Para integrar tu expediente te pedimos copia del acta de nacimiento, copia de la INE del tutor y dos fotografías tamaño infantil. ¡Puedes inscribirte y entregar estos documentos después! Escríbenos por WhatsApp al 961-654-4587 y te ayudamos a elegir el grupo y realizar tu inscripción.',
-            'clase_muestra': '¡Sí! Tenemos una clase muestra gratuita para que nos conozcas. Puedes venir con pants y playera. Escríbenos por WhatsApp al 961-654-4587 y con gusto te ayudamos a coordinar tu visita.',
-            'uniforme': f"Nuestro uniforme tiene un precio regular de ${c['uniforme']:,} MXN y se adquiere aquí en la escuela. Al inscribirte tienes una semana para comprarlo conservando la promoción aplicable; mientras tanto puedes asistir con pants y playera. Usamos el dobok oficial: no se permite uno de otro color o con otros logotipos. ¡Pregunta por la promoción del mes en que te inscribirás!",
-            'proteccion': 'Para entrenar, el equipo de protección es obligatorio a partir de cinta amarilla y se adquiere en nuestra escuela. Escríbenos por WhatsApp al 961-654-4587 y te ayudamos con los precios y el equipo que necesitas.',
-            'experiencia': '¡Claro! Recibimos alumnos principiantes y avanzados. Si ya practicaste taekwondo y tienes constancia de tu último grado adquirido, ¡te lo respetamos!',
-            'evaluaciones': 'Nuestros costos de evaluación son: examen de cambio de grado $750 MXN; cinta Kup $135; cuello Kup $90; y examen de reforzamiento para preescolares $300. Para conocer las próximas fechas y lo que corresponde a tu grado, escríbenos por WhatsApp al 961-654-4587.',
-            'mensualidad': f"Nuestra mensualidad regular es de ${c['mensualidad']:,} MXN. Los exámenes y artículos Kup tienen un costo aparte. ¡También puedes preguntarnos por las promociones de nuevo ingreso!",
-            'inscripcion': f"¡Nos encantará recibirte! La inscripción regular cuesta ${c['inscripcion']:,} MXN. Te ayudamos a elegir el grupo según la edad y el nivel del alumno. Escríbenos por WhatsApp al 961-654-4587 para acompañarte con tu inscripción y conocer la promoción aplicable.",
-            'costos': '¡Claro! Nuestras clases tienen una mensualidad de $600 MXN. La inscripción regular cuesta $300 y el uniforme $1,000. La suma de estos tres conceptos es $1,900 antes de promociones. ¡Pregunta por los beneficios del mes en que quieres ingresar!',
-            'ayuda': '¡Con gusto te ayudamos! Puedes preguntar por horarios, edades, dirección, costos, documentos, clase muestra, uniforme, equipo de protección y promociones. ¿Por dónde te gustaría empezar?',
-            'desconocida': '¡Con gusto te ayudamos! ¿Tu consulta es sobre horarios, costos, inscripción o clases? También puedes escribirnos por WhatsApp al 961-654-4587 para recibir atención personal.',
+            'edades': ('Recibimos niñas y niños desde los 3 años, en grupos preescolares, infantiles y juveniles. '
+                       '¿Qué edad tiene tu hija o hijo? Así te recomiendo su grupo.'),
+            'visita': ('Pueden venir a una clase muestra gratuita con pants y playera, de lunes a jueves: de 5:00 a '
+                       '6:00 p. m. Preescolar e Infantil Menor, y de 6:00 a 7:00 p. m. Infantil Mayor y Juveniles. '
+                       f'Para agendarla, escríbenos por WhatsApp al {wa}.'),
+            'documentos': f'Para inscribirte necesitas: {REQUISITOS}',
+            'clase_muestra': ('Sí, tenemos una clase muestra gratuita. Puedes venir con pants y playera. Para '
+                              f'agendarla, escríbenos por WhatsApp al {wa}.'),
+            'uniforme': respuesta_equipo('uniforme', 'uniforme'),
+            'proteccion': respuesta_equipo('equipo'),
+            'experiencia': ('Recibimos alumnos principiantes y avanzados. Si ya practicaste taekwondo y tienes '
+                            'constancia de tu último grado, lo respetamos.'),
+            'evaluaciones': ('Costos de evaluación: examen de cambio de grado $750 MXN; cinta Kup $135; cuello Kup '
+                             '$90; y examen de reforzamiento para preescolares $300. Para conocer las próximas fechas '
+                             f'y lo que corresponde a tu grado, escríbenos por WhatsApp al {wa}.'),
+            'mensualidad': (f"La mensualidad es de ${c['mensualidad']:,} MXN. Los exámenes y artículos Kup se pagan "
+                            'aparte.' + self._resumen_promo()),
+            'inscripcion': (f"La inscripción cuesta ${c['inscripcion']:,} MXN y te ayudamos a elegir el grupo según "
+                            f'la edad y el nivel del alumno.{self._resumen_promo()} Necesitarás: {REQUISITOS} '
+                            f'Para iniciar tu inscripción, escríbenos por WhatsApp al {wa}.'),
+            'costos': (f"Costos regulares: inscripción ${c['inscripcion']:,}, mensualidad ${c['mensualidad']:,} y "
+                       f"uniforme ${c['uniforme']:,} MXN." +
+                       (self._resumen_promo() or
+                        f" En total, ${c['inscripcion'] + c['mensualidad'] + c['uniforme']:,} MXN para empezar.")),
+            'ayuda': ('Puedo informarte sobre horarios, edades, ubicación, costos, promociones, requisitos de '
+                      'inscripción, clase muestra, uniforme y equipo de protección. También puedes enviarme una '
+                      'foto de un artículo (careta, guantes, peto o uniforme). ¿Qué te gustaría saber?'),
+            'desconocida': ('¿Tu consulta es sobre horarios, costos, inscripción o clases? Si prefieres atención '
+                            f'personal, escríbenos por WhatsApp al {wa}.'),
         }
+        if 'otras_artes' in intenciones:
+            arte = OTRAS_ARTES_NOMBRE.get(REGLAS['otras_artes'].search(t).group(1), 'esa disciplina')
+            respuestas['otras_artes'] = (
+                f'En MDK Tuchtlán no impartimos {arte}: somos una escuela de **taekwondo**, del sistema Moo Duk Kwan. '
+                'Tenemos clases de lunes a jueves para niñas, niños y jóvenes desde los 3 años. ¿Te gustaría conocer '
+                'nuestros horarios o agendar una clase muestra gratuita?')
         if 'edades' in intenciones:
             if re.search(r'\badultos?\b', t):
-                respuestas['edades'] = '¡Con gusto te orientamos sobre las opciones para adultos! '+CONTACTO
-            else:
-                edad_match = re.search(r'\b(\d+) anos\b', t)
-                if edad_match and int(edad_match.group(1)) < 3:
-                    respuestas['edades'] = 'Si tu pequeño aún no cumple 3 años, escríbenos por WhatsApp al 961-654-4587 para valorar su integración mediante una clase de prueba. ¡Con gusto te orientamos!'
-                elif edad_match:
-                    edad = int(edad_match.group(1))
-                    if 3 <= edad < 9:
-                        respuestas['edades'] = f'¡Para {edad} años, el grupo de Preescolar e Infantil Menor puede ser una buena opción! Sus clases son de lunes a jueves, de 5:00 a 6:00 p. m. Elegimos el grupo según la edad y el nivel. ¡Pueden conocernos con una clase muestra gratuita!'
-                    elif edad == 9:
-                        respuestas['edades'] = '¡A los 9 años valoramos el grupo según su edad y nivel! Tenemos el turno de 5:00 a 6:00 p. m. y el de 6:00 a 7:00 p. m., de lunes a jueves. Escríbenos por WhatsApp al 961-654-4587 para orientarte.'
-                    elif edad < 18:
-                        respuestas['edades'] = '¡Tenemos el grupo de Infantil Mayor y Juveniles de lunes a jueves, de 6:00 a 7:00 p. m.! Te ayudamos a elegir el grupo según la edad y el nivel. ¡Puedes conocernos con una clase muestra gratuita!'
-                    else:
-                        respuestas['edades'] = '¡Con gusto te orientamos sobre las opciones para adultos! '+CONTACTO
+                respuestas['edades'] = f'Para conocer las opciones para adultos, escríbenos por WhatsApp al {wa}.'
+            elif edad_match:
+                edad = int(edad_match.group(1))
+                if edad < 3:
+                    respuestas['edades'] = ('Recibimos niñas y niños desde los 3 años. Si tu pequeño aún no los '
+                                            f'cumple, escríbenos por WhatsApp al {wa} para valorar su integración '
+                                            'con una clase de prueba.')
+                elif edad < 9:
+                    respuestas['edades'] = (f'Para {edad} años, el grupo recomendado es Preescolar e Infantil Menor: '
+                                            'de lunes a jueves, de 5:00 a 6:00 p. m. Puede venir a una clase muestra '
+                                            'gratuita para conocernos.')
+                elif edad == 9:
+                    respuestas['edades'] = ('A los 9 años valoramos el grupo según su edad y nivel: puede ser el turno '
+                                            'de 5:00 a 6:00 p. m. o el de 6:00 a 7:00 p. m., de lunes a jueves. En la '
+                                            'clase muestra gratuita te ayudamos a decidir.')
+                elif edad < 18:
+                    respuestas['edades'] = (f'Para {edad} años, el grupo recomendado es Infantil Mayor y Juveniles: '
+                                            'de lunes a jueves, de 6:00 a 7:00 p. m. Puede venir a una clase muestra '
+                                            'gratuita para conocernos.')
+                else:
+                    respuestas['edades'] = f'Para conocer las opciones para adultos, escríbenos por WhatsApp al {wa}.'
         if 'reingreso' in intenciones:
-            respuestas['reingreso'] = 'Si te diste de baja y regresas, pagas la colegiatura vigente: $600 MXN al mes. La promoción de nuevo ingreso no aplica a reingresos.'
+            respuestas['reingreso'] = (f"Si te diste de baja y regresas, pagas la colegiatura vigente: "
+                                       f"${c['mensualidad']:,} MXN al mes. La promoción de nuevo ingreso no aplica a "
+                                       'reingresos.')
         if 'promocion' in intenciones:
-            # Año ajeno no activa promociones de 2026.
-            anos = re.findall(r'\b20\d{2}\b', t)
-            if anos and any(a != '2026' for a in anos) and not ('enero' in t and '2027' in anos):
-                respuestas['promocion'] = 'Para conocer las promociones de ese año, '+CONTACTO[0].lower()+CONTACTO[1:]
-            else:
-                respuestas['promocion'] = self.promocion(t)
+            respuestas['promocion'] = self.promocion(t)
         salida = '\n\n'.join(dict.fromkeys(respuestas[i] for i in intenciones))
-        return self._guardar(mensaje, intenciones, salida)
+        return self._guardar(mensaje, intenciones, self._con_saludo(salida, saluda))
+
+    @staticmethod
+    def _con_saludo(respuesta, saluda):
+        if saluda and not respuesta.startswith('¡Hola'):
+            return '¡Hola! ' + respuesta
+        return respuesta
 
     # ---------------- contexto serializable (proyecto final) ----------------
     def exportar_contexto(self):

@@ -31,6 +31,7 @@ def test_health_e_inicio(cliente):
     assert cliente.get('/').status_code == 200
     salud = cliente.get('/health').get_json()
     assert salud['estado'] == 'ok' and salud['componentes']['clasificador_visual']
+    assert salud['promociones']['error'] is None
 
 
 def test_chat_ok_y_vacio(cliente):
