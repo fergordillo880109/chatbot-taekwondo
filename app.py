@@ -22,7 +22,11 @@ import streamlit as st
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # para importar mdk/ desde cualquier carpeta
-from mdk.version import version_codigo  # noqa: E402
+try:
+    from mdk.version import version_codigo  # noqa: E402
+except ImportError:                          # si falta el archivo, la app sigue funcionando sin autoactualizar
+    def version_codigo():
+        return None
 
 RAIZ = Path(__file__).resolve().parent
 API_URL = os.getenv('API_URL', 'http://127.0.0.1:5000').rstrip('/')
@@ -100,7 +104,7 @@ def iniciar_api():
     local = API_URL.startswith(('http://127.0.0.1', 'http://localhost'))
     esperado = version_codigo()
     salud = salud_api()
-    if salud and salud.get('codigo') == esperado:
+    if salud and (esperado is None or salud.get('codigo') == esperado):
         return 'al_dia'
     if os.getenv('AUTO_API', '1') == '0' or not local:
         return 'externa' if salud else 'no_disponible'
